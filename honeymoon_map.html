@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thailand Honeymoon Interactive Map & Decision Planner (Jan 2027)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --card: #263349;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+    #sidebar {
+      width: 390px; min-width: 340px; background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden; z-index: 1000;
+    }
+    .header { padding: 16px 18px; border-bottom: 1px solid var(--border); background: #141f33; }
+    .header h1 { font-size: 1.05rem; font-weight: 700; color: #fff; }
+    .header p { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    .budget-bar {
+      padding: 12px 18px; background: #162338; border-bottom: 1px solid var(--border);
+    }
+    .budget-row { display: flex; justify-content: space-between; align-items: baseline; }
+    .budget-total { font-size: 1.35rem; font-weight: 800; }
+    .budget-status { font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+    .under { background: rgba(16,185,129,0.2); color: #34d399; }
+    .over { background: rgba(239,68,68,0.2); color: #f87171; }
+    .progress-track { height: 7px; background: #334155; border-radius: 99px; margin-top: 8px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--green); transition: width 0.25s, background 0.25s; }
+    .controls { padding: 10px 18px; border-bottom: 1px solid var(--border); display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 8px; font-size: 0.76rem; cursor: pointer; font-weight: 600;
+    }
+    .btn:hover, .btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .scroll { flex: 1; overflow-y: auto; padding: 14px 18px; }
+    .section-title {
+      font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent);
+      margin: 14px 0 8px; font-weight: 700;
+    }
+    .section-title:first-child { margin-top: 0; }
+    .option-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    .option-card:hover { border-color: var(--accent); }
+    .option-card.selected { border-color: var(--gold); background: #2c3a54; }
+    .opt-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .opt-name { font-size: 0.85rem; font-weight: 700; }
+    .opt-price { font-size: 0.82rem; font-weight: 700; color: #fcd34d; white-space: nowrap; }
+    .opt-meta { font-size: 0.74rem; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .badge {
+      display: inline-block; font-size: 0.65rem; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+      margin-right: 4px; background: rgba(245,158,11,0.2); color: #fbbf24;
+    }
+    .toggle-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    .toggle-row .btn { flex: 1; text-align: center; }
+    .check-item {
+      display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; background: var(--card);
+      border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; font-size: 0.8rem; cursor: pointer;
+    }
+    .check-item input { margin-top: 2px; accent-color: var(--accent); }
+    .check-price { margin-left: auto; color: #fcd34d; font-weight: 700; white-space: nowrap; }
+    #map { flex: 1; height: 100%; }
+    .leaflet-popup-content-wrapper { background: #1e293b; color: #f8fafc; border-radius: 10px; }
+    .leaflet-popup-tip { background: #1e293b; }
+    .popup-title { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
+    .popup-body { font-size: 0.78rem; color: #cbd5e1; line-height: 1.4; }
+    .popup-link { display: inline-block; margin-top: 6px; color: #38bdf8; font-weight: 600; text-decoration: none; font-size: 0.78rem; }
+    @media (max-width: 820px) {
+      body { flex-direction: column; }
+      #sidebar { width: 100%; height: 52vh; border-right: none; border-bottom: 1px solid var(--border); }
+      #map { height: 48vh; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="header">
+      <h1>Thailand Honeymoon Map & Planner</h1>
+      <p>Jan 18–28/30, 2027 • 2 Adults • Halal-Friendly • Under $2,500 Cap</p>
+    </div>
+
+    <div class="budget-bar">
+      <div class="budget-row">
+        <div>
+          <div style="font-size:0.72rem;color:var(--muted)">LIVE ESTIMATED GROUND TOTAL</div>
+          <div class="budget-total" id="totalDisplay">$2,385</div>
+        </div>
+        <span id="statusBadge" class="budget-status under">$115 under $2,500</span>
+      </div>
+      <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:95%"></div></div>
+      <div style="font-size:0.7rem;color:var(--muted);margin-top:6px">
+        Includes fixed base: Flights ($250) + Private Transfers ($265) + Food & 2 Romantic Dinners ($310) + 2× AIS 5G eSIMs ($42) = <strong>$867</strong>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn active" onclick="focusRegion('all', this)">All Stops</button>
+      <button class="btn" onclick="focusRegion('bkk', this)">Bangkok</button>
+      <button class="btn" onclick="focusRegion('krabi', this)">Krabi Coast</button>
+      <button class="btn" onclick="focusRegion('lanta', this)">Koh Lanta</button>
+    </div>
+
+    <div class="scroll">
+      <div class="section-title">Trip Duration Split</div>
+      <div class="toggle-row">
+        <button id="btn10" class="btn active" onclick="setDuration(10)">10 Nights (2+3+5)</button>
+        <button id="btn12" class="btn" onclick="setDuration(12)">12 Nights (2+4+6)</button>
+      </div>
+
+      <div class="section-title">1. Bangkok Hotel (2 Nights)</div>
+      <div id="bkkList"></div>
+
+      <div class="section-title" id="krabiTitle">2. Krabi Coast Beachfront (3 Nights)</div>
+      <div id="krabiList"></div>
+
+      <div class="section-title" id="lantaTitle">3. Koh Lanta Beachfront (5 Nights)</div>
+      <div id="lantaList"></div>
+
+      <div class="section-title">4. Activities & Cash Park Fees (Toggle)</div>
+      <div id="actList"></div>
+    </div>
+  </aside>
+
+  <main id="map"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const FIXED_BASE = 867; // Flights 250 + Transfers 265 + Food/2 Dinners 310 + 2 AIS 5G eSIMs 42
+    let duration = 10;
+    const state = {
+      bkk: 'once',
+      krabi: 'tupkaek',
+      lanta: 'twinlotus',
+      activities: new Set(['bkk_core', 'hong', 'railay', 'kohrok', 'lime', 'lanta_np'])
+    };
+
+    const hotels = {
+      bkk: [
+        { id: 'once', name: 'Hotel Once Bangkok', area: 'Riverside / Charoen Krung', nightly: 70, rec: true, lat: 13.7068, lng: 100.5063, wifi: 'Strong', note: 'Romantic Executive Jacuzzi rooms; 5-min walk to Halal River Cruise pier.', url: 'https://www.hotelonce.com' },
+        { id: 'mode', name: 'Mode Sathorn Hotel', area: 'Surasak BTS / Sathorn', nightly: 60, rec: false, lat: 13.7192, lng: 100.5218, wifi: 'Strong', note: 'Best budget-luxury; 1 BTS stop to river pier & near Al Saray halal fine dining.', url: 'https://www.modesathorn.com' },
+        { id: 'avani', name: 'Avani Sukhumvit Bangkok', area: 'On Nut BTS Skybridge', nightly: 88, rec: false, lat: 13.7058, lng: 100.6012, wifi: 'Very Strong', note: 'Direct BTS skybridge, spotless modern rooms, rooftop pool.', url: 'https://www.avanihotels.com/en/sukhumvit-bangkok' },
+        { id: 'chatrium', name: 'Chatrium Hotel Riverside', area: 'Chao Phraya Riverfront', nightly: 135, rec: false, lat: 13.7111, lng: 100.5105, wifi: 'Very Strong', note: '5-star river-balcony suites + free shuttle boat to BTS.', url: 'https://www.chatrium.com/chatriumriversidebangkok' }
+      ],
+      krabi: [
+        { id: 'tupkaek', name: 'Tup Kaek Sunset Beach Resort', area: 'Tubkaek Beach', nightly: 105, rec: true, lat: 8.0864, lng: 98.7458, wifi: 'Good + 5G', note: 'Direct karst sunset beach; official promo code TKSS; quiet & romantic.', url: 'https://www.tupkaeksunset.com' },
+        { id: 'centara', name: 'Centara Ao Nang Beach Resort', area: 'Ao Nang Beach', nightly: 130, rec: false, lat: 8.0306, lng: 98.8235, wifi: 'Very Strong', note: 'Direct beachfront, best Wi-Fi, walkable to halal restaurants & tour booths.', url: 'https://www.centarahotelsresorts.com/centara/cnk' },
+        { id: 'sandsea', name: 'Sand Sea Resort', area: 'Railay West Beach', nightly: 135, rec: false, lat: 8.0108, lng: 98.8375, wifi: 'Moderate', note: 'Iconic limestone cliffs; boat-only luggage transfer.', url: 'https://www.sandsearesortrailay.com' },
+        { id: 'beyond', name: 'Beyond Krabi', area: 'Klong Muang Beach', nightly: 150, rec: false, lat: 8.0537, lng: 98.7606, wifi: 'Mixed + 5G', note: 'Peaceful beachfront + walkable local eateries.', url: 'https://www.beyondresortkrabi.com' }
+      ],
+      lanta: [
+        { id: 'twinlotus', name: 'Twin Lotus Resort & Spa (18+)', area: 'Klong Dao Beach', nightly: 120, rec: true, lat: 7.6285, lng: 99.0294, wifi: 'Strong', note: 'Adults-Only (18+) Nov–Apr! Calm swim beach, infinity pools, 24h security.', url: 'https://www.twinlotusresort.com' },
+        { id: 'castaway', name: 'Lanta Castaway Beach Resort', area: 'Long Beach (South)', nightly: 90, rec: false, lat: 7.5908, lng: 99.0329, wifi: 'Good + 5G', note: 'Beloved beachfront bungalows (no pool); unlocks 12-night plan under $2,500!', url: 'https://www.lantacastaway.com' },
+        { id: 'lantasand', name: 'Lanta Sand Resort & Spa', area: 'Long Beach (Central)', nightly: 135, rec: false, lat: 7.6042, lng: 99.0315, wifi: 'Good', note: 'Big pools & walkable Long Beach dining strip.', url: 'https://www.lantasand.com' },
+        { id: 'casablanca', name: 'Lanta Casa Blanca', area: 'Relax Bay / Klong Khong', nightly: 150, rec: false, lat: 7.5797, lng: 99.0321, wifi: 'Strong', note: 'Modern minimalist villas; rocky patches at low tide.', url: 'https://www.lantacasablanca.com' }
+      ]
+    };
+
+    const activities = [
+      { id: 'bkk_core', name: 'Bangkok: Wat Arun/Pho + River Boat + Couples Massage', cost: 85, lat: 13.7437, lng: 100.4889, url: 'https://www.watpho.com' },
+      { id: 'hong', name: 'Krabi: Hong Islands Tour + Park Fee ($76+$18)', cost: 94, lat: 8.0785, lng: 98.6782, url: 'https://www.hongislandkrabi.com' },
+      { id: 'railay', name: 'Krabi: Railay West & Phra Nang DIY Longtail', cost: 18, lat: 8.0056, lng: 98.8398, url: 'https://www.google.com/maps/search/?api=1&query=Phra+Nang+Cave+Beach' },
+      { id: 'thalane', name: 'Krabi: Ao Thalane Mangrove Kayaking (Optional)', cost: 55, lat: 8.1338, lng: 98.7495, url: 'https://www.google.com/maps/search/?api=1&query=Ao+Thalane+Krabi' },
+      { id: 'kohrok', name: 'Koh Lanta: Koh Rok & Koh Haa Snorkeling + Park Fee ($92+$24)', cost: 116, lat: 7.2116, lng: 99.0642, url: 'https://www.kohlanta.tours' },
+      { id: 'lime', name: 'Koh Lanta: Time for Lime Cooking Class (Partner Chefs)', cost: 106, lat: 7.6242, lng: 99.0310, url: 'https://www.timeforlime.net' },
+      { id: 'lanta_np', name: 'Koh Lanta: National Park Lighthouse + Old Town Tuk-Tuk + Fee', cost: 44, lat: 7.4697, lng: 99.0928, url: 'https://www.google.com/maps/search/?api=1&query=Mu+Ko+Lanta+National+Park' },
+      { id: 'giants', name: 'Koh Lanta: Following Giants Ethical Elephants (2-Hr, Optional)', cost: 106, lat: 7.5210, lng: 99.0620, url: 'https://www.followinggiants.com' }
+    ];
+
+    const extraSpots = [
+      { name: 'Riverside Faraya 100% Halal Dinner Cruise (Asiatique Pier)', lat: 13.7044, lng: 100.5034, color: '#10b981', note: '100% Halal-certified open-deck Chao Phraya dinner cruise.' },
+      { name: 'Chill Lay Lanta (Old Town Over-Water Halal Dining)', lat: 7.5326, lng: 99.0938, color: '#10b981', note: 'Muslim-owned halal seafood restaurant on wooden stilts over the sea.' },
+      { name: 'Krabi International Airport (KBV)', lat: 8.0991, lng: 98.9862, color: '#94a3b8', note: 'Domestic hub (~45 min to Tubkaek; ~2.5 hrs incl. car ferry from Koh Lanta).' }
+    ];
+
+    const map = L.map('map').setView([10.5, 99.5], 6);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+
+    function getNights(region) {
+      if (region === 'bkk') return 2;
+      if (region === 'krabi') return duration === 10 ? 3 : 4;
+      return duration === 10 ? 5 : 6;
+    }
+
+    function render() {
+      document.getElementById('krabiTitle').textContent = `2. Krabi Coast Beachfront (${getNights('krabi')} Nights)`;
+      document.getElementById('lantaTitle').textContent = `3. Koh Lanta Beachfront (${getNights('lanta')} Nights)`;
+
+      ['bkk', 'krabi', 'lanta'].forEach(region => {
+        const el = document.getElementById(region + 'List');
+        const n = getNights(region);
+        el.innerHTML = hotels[region].map(h => `
+          <div class="option-card ${state[region] === h.id ? 'selected' : ''}" onclick="selectHotel('${region}','${h.id}')">
+            <div class="opt-top">
+              <span class="opt-name">${h.rec ? '<span class="badge">REC</span>' : ''}${h.name}</span>
+              <span class="opt-price">$${h.nightly * n}</span>
+            </div>
+            <div class="opt-meta">${h.area} • $${h.nightly}/nt • Wi-Fi: ${h.wifi}<br>${h.note}</div>
+          </div>
+        `).join('');
+      });
+
+      document.getElementById('actList').innerHTML = activities.map(a => `
+        <label class="check-item">
+          <input type="checkbox" ${state.activities.has(a.id) ? 'checked' : ''} onchange="toggleAct('${a.id}')" />
+          <span>${a.name}</span>
+          <span class="check-price">$${a.cost}</span>
+        </label>
+      `).join('');
+
+      // Calculate total
+      let hotelSum = 0;
+      ['bkk', 'krabi', 'lanta'].forEach(r => {
+        const h = hotels[r].find(x => x.id === state[r]);
+        hotelSum += h.nightly * getNights(r);
+      });
+      let actSum = 0;
+      activities.forEach(a => { if (state.activities.has(a.id)) actSum += a.cost; });
+      const foodExtra = duration === 12 ? 40 : 0; // 2 extra days of casual food
+      const total = FIXED_BASE + hotelSum + actSum + foodExtra;
+      const diff = 2500 - total;
+
+      document.getElementById('totalDisplay').textContent = `$${total.toLocaleString()}`;
+      const badge = document.getElementById('statusBadge');
+      const fill = document.getElementById('progressFill');
+      if (diff >= 0) {
+        badge.className = 'budget-status under';
+        badge.textContent = `$${diff} under $2,500`;
+        fill.style.background = '#10b981';
+      } else {
+        badge.className = 'budget-status over';
+        badge.textContent = `$${Math.abs(diff)} OVER $2,500`;
+        fill.style.background = '#ef4444';
+      }
+      fill.style.width = `${Math.min(100, (total / 2500) * 100)}%`;
+
+      // Redraw markers
+      markerLayer.clearLayers();
+      ['bkk', 'krabi', 'lanta'].forEach(r => {
+        hotels[r].forEach(h => {
+          const isSel = state[r] === h.id;
+          const m = L.circleMarker([h.lat, h.lng], {
+            radius: isSel ? 10 : 7,
+            fillColor: isSel ? '#f59e0b' : '#38bdf8',
+            color: '#fff', weight: isSel ? 3 : 1.5, fillOpacity: 0.95
+          }).addTo(markerLayer);
+          m.bindPopup(`
+            <div class="popup-title">${isSel ? '★ ' : ''}${h.name}</div>
+            <div class="popup-body">${h.area} • <strong>$${h.nightly}/night</strong><br>Wi-Fi: ${h.wifi}<br>${h.note}</div>
+            <a class="popup-link" href="${h.url}" target="_blank">Official Website ↗</a>
+          `);
+        });
+      });
+
+      activities.forEach(a => {
+        if (!state.activities.has(a.id)) return;
+        const m = L.circleMarker([a.lat, a.lng], {
+          radius: 7, fillColor: '#a855f7', color: '#fff', weight: 1.5, fillOpacity: 0.9
+        }).addTo(markerLayer);
+        m.bindPopup(`
+          <div class="popup-title">${a.name}</div>
+          <div class="popup-body">Est. Cost for 2: <strong>$${a.cost} USD</strong></div>
+          <a class="popup-link" href="${a.url}" target="_blank">Details / Info ↗</a>
+        `);
+      });
+
+      extraSpots.forEach(s => {
+        const m = L.circleMarker([s.lat, s.lng], {
+          radius: 6, fillColor: s.color, color: '#fff', weight: 1.5, fillOpacity: 0.9
+        }).addTo(markerLayer);
+        m.bindPopup(`<div class="popup-title">${s.name}</div><div class="popup-body">${s.note}</div>`);
+      });
+    }
+
+    function selectHotel(region, id) {
+      state[region] = id;
+      const h = hotels[region].find(x => x.id === id);
+      map.flyTo([h.lat, h.lng], 13, { duration: 0.8 });
+      render();
+    }
+
+    function toggleAct(id) {
+      if (state.activities.has(id)) state.activities.delete(id);
+      else state.activities.add(id);
+      render();
+    }
+
+    function setDuration(n) {
+      duration = n;
+      document.getElementById('btn10').classList.toggle('active', n === 10);
+      document.getElementById('btn12').classList.toggle('active', n === 12);
+      render();
+    }
+
+    function focusRegion(r, btn) {
+      document.querySelectorAll('.controls .btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      if (r === 'all') map.flyTo([10.5, 99.5], 6);
+      if (r === 'bkk') map.flyTo([13.715, 100.53], 12);
+      if (r === 'krabi') map.flyTo([8.055, 98.78], 11);
+      if (r === 'lanta') map.flyTo([7.55, 99.05], 11);
+    }
+
+    render();
+  </script>
+</body>
+</html>
